@@ -279,13 +279,23 @@ test('the landing form submits to the server and displays the current consent te
 
 test('search engines receive club information and the seven canonical section pages in plain HTML', async (t) => {
   const siteUrl = 'https://antipov.team';
-  const f = await fixture(t, { siteUrl });
+  const f = await fixture(t, { siteUrl, retentionDays: 37 });
   const landing = await f.request('/');
   assert.equal(landing.status, 200);
   const initialHtml = landing.text.split('<script>')[0];
   assert.match(initialHtml, /<title>Клуб единоборств Antipov Team — Набережные Челны<\/title>/);
   assert.match(initialHtml, /<h1>Клуб единоборств Antipov Team — Набережные Челны<\/h1>/);
   assert.match(initialHtml, /<address>Набережные Челны, проспект Сююмбике, 2\/19/);
+  assert.match(initialHtml, /<footer[^>]*>[\s\S]*ИНН 165128642724 · ОГРНИП 324169000222027/);
+  assert.match(initialHtml, /href="\/policy">Политика обработки персональных данных/);
+  const policy = await f.request('/policy');
+  assert.equal(policy.status, 200);
+  assert.match(policy.headers.get('content-type'), /text\/html/);
+  assert.match(policy.text, /<h1>Политика обработки персональных данных<\/h1>/);
+  assert.match(policy.text, /Межрайонная инспекция Федеральной налоговой службы № 18 по Республике Татарстан/);
+  assert.match(policy.text, /37 дней с даты её подачи/);
+  assert.doesNotMatch(policy.text, /<script\b/);
+  assert.equal((await f.request('/policy/')).headers.get('location'), '/policy');
   const robots = await f.request('/robots.txt');
   assert.equal(robots.status, 200);
   assert.ok(robots.text.includes(`Sitemap: ${siteUrl}/sitemap.xml`));

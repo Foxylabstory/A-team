@@ -8,7 +8,7 @@
 .club-page * { box-sizing: border-box; }
 .club-page a { color: #e1e4e8; text-underline-offset: .2em; }
 .club-page a:focus-visible { outline: 2px solid #d7d9dd; outline-offset: 4px; }
-.club-page-header, .club-page-main { width: min(1120px, calc(100% - 36px)); margin-inline: auto; }
+.club-page-header, .club-page-main, .club-page-footer { width: min(1120px, calc(100% - 36px)); margin-inline: auto; }
 .club-page-header {
   display: flex;
   flex-wrap: wrap;
@@ -24,6 +24,13 @@
 .club-page-main h1 { margin: 0 0 18px; font-size: clamp(33px, 5vw, 60px); line-height: 1.08; letter-spacing: -.04em; }
 .club-page-main h2 { margin: 0 0 16px; font-size: clamp(22px, 3vw, 30px); line-height: 1.2; }
 .club-page-main p { margin: 0 0 16px; }
+.club-page-footer { padding-block: 24px; border-top: 1px solid #292b30; }
+.club-page .operator-details { margin-bottom: 12px; color: #b9bdc4; overflow-wrap: anywhere; }
+.club-page .operator-details p { margin: 0 0 4px; }
+.club-policy { max-width: 820px; }
+.club-policy nav { margin-bottom: 24px; }
+.club-policy .club-page-panel address { margin-bottom: 0; overflow-wrap: anywhere; }
+.club-policy .club-page-panel > p:last-child { margin-bottom: 0; }
 .club-page-intro { max-width: 67ch; color: #b9bdc4; font-size: 18px; }
 .club-page-hero { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: clamp(24px, 5vw, 56px); margin-top: 28px; }
 .club-page-hero img { width: 100%; height: auto; aspect-ratio: 4/3; object-fit: cover; }

@@ -23,6 +23,8 @@ const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwM
 const fullHeadline = "В г. Казани прошли соревнования, на которых участники клуба выступили в нескольких возрастных категориях и завоевали медали в командном зачёте.";
 const newsBody = "Подготовка к сезону продолжается.\n\nПоздравляем команду!";
 const videoSample = await readFile(path.join(ROOT, "test/fixtures/video-sample.mp4"));
+const { rating, reviewCount } = JSON.parse(await readFile(path.join(ROOT, 'public/assets/club-reviews.json'), 'utf8'));
+const reviewWord = { one: 'отзыв', few: 'отзыва', many: 'отзывов' }[new Intl.PluralRules('ru').select(reviewCount)];
 const application = createApplication({ ...loadConfig({}), dataDir: directory, dbPath: path.join(directory, "test.sqlite"), newsFeedUrl: "https://loader.example/news", newsFeedToken: "test-only-source-token", newsAsyncImport: true }, {
   fetchImpl: async url => {
     if (String(url) === "https://loader.example/videos/9001.mp4") {
@@ -49,18 +51,64 @@ let page;
 try {
   browser = await chromium.launch({ executablePath, headless: true });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const externalRequests = [];
   await context.route("**/*", route => {
     const url = new URL(route.request().url());
-    return url.origin === origin || ["blob:", "data:"].includes(url.protocol) ? route.continue() : route.abort();
+    if (url.origin === origin || ["blob:", "data:"].includes(url.protocol)) return route.continue();
+    externalRequests.push(url);
+    if (url.origin === 'https://yandex.ru' && url.pathname === '/map-widget/v1/') {
+      return route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<h1>Яндекс Карты</h1>' });
+    }
+    return route.abort();
   });
   page = await context.newPage();
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.goto(origin);
   await page.locator('#contacts input[name="name"]').waitFor({ state: "visible", timeout: 20000 });
+  await page.waitForFunction(() => [...document.fonts].some(font => font.family === 'Oswald'));
+  const localFonts = await page.evaluate(async () => {
+    const barlow = await document.fonts.load('400 16px Barlow', 'Antipov');
+    const oswald = await document.fonts.load('700 24px Oswald', 'Клуб');
+    return barlow.length > 0 && oswald.length > 0;
+  });
+  assert.ok(localFonts, 'Barlow and Cyrillic Oswald must load from this site');
+  assert.equal(await page.locator('link[rel="preconnect"]').count(), 0);
+  assert.equal(await page.locator('footer .operator-details').getByText(/ОГРНИП 324169000222027/).count(), 1);
+  assert.equal(await page.locator('footer a[href="/policy"]').count(), 1);
+  assert.equal(await page.locator('#contacts form a[href="/policy"]').count(), 1);
+  const showMap = page.getByRole('button', { name: 'Показать карту', exact: true });
+  await showMap.scrollIntoViewIfNeeded();
+  assert.equal(await showMap.getAttribute('aria-expanded'), 'false');
+  assert.equal(await page.locator('#club-map iframe').count(), 0);
+  assert.deepEqual(externalRequests, [], 'initial viewing and scrolling must make no third-party requests');
+  await Promise.all([
+    page.waitForRequest(request => request.url().startsWith('https://yandex.ru/map-widget/v1/')),
+    showMap.click(),
+  ]);
+  assert.equal(await page.locator('#club-map iframe').getAttribute('referrerpolicy'), 'no-referrer');
+  await page.frameLocator('#club-map iframe').getByRole('heading', { name: 'Яндекс Карты' }).waitFor();
+  const hideMap = page.getByRole('button', { name: 'Скрыть карту', exact: true });
+  assert.equal(await hideMap.getAttribute('aria-expanded'), 'true');
+  await hideMap.click();
+  assert.equal(await page.locator('#club-map iframe').count(), 0);
+  const withoutJs = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 320, height: 800 } });
+  try {
+    const plain = await withoutJs.newPage();
+    await plain.goto(origin);
+    await plain.locator('footer').getByText(/ОГРНИП 324169000222027/).waitFor();
+    await plain.locator('footer').getByRole('link', { name: 'Политика обработки персональных данных' }).click();
+    await plain.waitForURL(`${origin}/policy`);
+    await plain.getByRole('heading', { level: 1, name: 'Политика обработки персональных данных' }).waitFor();
+    assert.ok(await plain.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  } finally {
+    await withoutJs.close();
+  }
+  console.log('PASS: fonts are local, the map loads only on click, and the policy and footer are accessible without JS');
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
   await page.locator('#reviews .review-card').first().waitFor();
   assert.equal(await page.locator('#reviews .review-card').count(),3);
-  await page.getByRole('link',{name:'Рейтинг 2ГИС: 5 из 5, 46 отзывов',exact:true}).waitFor();
+  await page.getByRole('link', { name: `Рейтинг 2ГИС: ${rating} из 5, ${reviewCount} ${reviewWord}`, exact: true }).waitFor();
   assert.equal(await page.locator('#schedule .schedule-group').count(), 6);
   assert.equal(await page.locator('#schedule .schedule-slots .schedule-row').count(), 14);
   assert.equal(await page.locator('#audience').count(), 0);
